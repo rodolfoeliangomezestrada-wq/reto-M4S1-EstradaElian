@@ -3,15 +3,26 @@ require('dotenv').config();
 const express = require('express');
 const app = express();
 
-// El puerto lo asigna el PaaS (Render); en local usamos 3000
 const PUERTO = process.env.PORT || 3000;
-
-// Variables de entorno (en Render se configuran en "Environment")
 const ALUMNO = process.env.NOMBRE_ALUMNO || 'Estudiante CECyTEH';
 const GRUPO  = process.env.GRUPO || 'Sin grupo';
 
+// --- Seguridad: no revelar que usamos Express ---
+app.disable('x-powered-by');
+
+// --- Seguridad: cabeceras recomendadas por securityheaders.com ---
+app.use((req, res, next) => {
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 app.use(express.urlencoded({ extended: true })); // Para leer formularios POST
-app.use(express.static('public'));               // Sirve estilos.css
+app.use(express.static('public'));               // estilos.css y favicon.svg
 
 // Escapa texto para mostrarlo de forma segura en HTML
 function limpiar(texto) {
@@ -27,15 +38,17 @@ function pagina(contenido) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Calculadora de promedio de tres calificaciones para alumnos del CECyTEH, publicada en Render.">
   <title>Calculadora de Promedio - CECyTEH</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/estilos.css">
 </head>
 <body>
-  <div class="tarjeta">
+  <main class="tarjeta">
     <h1>🎓 Calculadora de Promedio</h1>
     <p class="sub">Desarrollada por <strong>${limpiar(ALUMNO)}</strong> · Grupo ${limpiar(GRUPO)}</p>
     ${contenido}
-  </div>
+  </main>
   <footer>☁️ Publicada en Render · M4S1 CECyTEH</footer>
 </body>
 </html>`;
@@ -43,31 +56,28 @@ function pagina(contenido) {
 
 const formulario = `
   <form action="/calcular" method="POST">
-    <label>Nombre del alumno:</label>
-    <input type="text" name="nombre" required placeholder="Ej. Ana Torres">
-    <label>Calificación 1:</label>
-    <input type="number" name="cal1" min="0" max="10" step="0.1" required>
-    <label>Calificación 2:</label>
-    <input type="number" name="cal2" min="0" max="10" step="0.1" required>
-    <label>Calificación 3:</label>
-    <input type="number" name="cal3" min="0" max="10" step="0.1" required>
+    <label for="nombre">Nombre del alumno:</label>
+    <input type="text" id="nombre" name="nombre" required placeholder="Ej. Ana Torres">
+    <label for="cal1">Calificación 1:</label>
+    <input type="number" id="cal1" name="cal1" min="0" max="10" step="0.1" required>
+    <label for="cal2">Calificación 2:</label>
+    <input type="number" id="cal2" name="cal2" min="0" max="10" step="0.1" required>
+    <label for="cal3">Calificación 3:</label>
+    <input type="number" id="cal3" name="cal3" min="0" max="10" step="0.1" required>
     <button type="submit">Calcular promedio</button>
   </form>`;
 
-// Página principal con el formulario
 app.get('/', (req, res) => {
   res.send(pagina(formulario));
 });
 
-// Procesa el formulario
 app.post('/calcular', (req, res) => {
   const nombre = (req.body.nombre || '').trim();
   const cals = [req.body.cal1, req.body.cal2, req.body.cal3].map(Number);
 
-  // Validación en el servidor
   const valido = nombre !== '' && cals.every(c => !isNaN(c) && c >= 0 && c <= 10);
   if (!valido) {
-    return res.send(pagina(`<p class="error">❌ Datos inválidos: el nombre es obligatorio y las calificaciones deben estar entre 0 y 10.</p>
+    return res.status(400).send(pagina(`<p class="error">❌ Datos inválidos: el nombre es obligatorio y las calificaciones deben estar entre 0 y 10.</p>
       <a href="/">Volver</a>`));
   }
 
@@ -84,9 +94,14 @@ app.post('/calcular', (req, res) => {
     <a href="/">Calcular otro promedio</a>`));
 });
 
-// Ruta de salud
 app.get('/salud', (req, res) => {
-  res.json({ estado: 'ok', alumno: ALUMNO, puerto: PUERTO });
+  res.json({ estado: 'ok', alumno: ALUMNO });
+});
+
+// Página 404 personalizada (debe ir al final)
+app.use((req, res) => {
+  res.status(404).send(pagina(`<p class="error">🔍 Error 404: la página que buscas no existe.</p>
+    <a href="/">Regresar al inicio</a>`));
 });
 
 app.listen(PUERTO, () => {
